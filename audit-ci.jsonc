@@ -31,5 +31,41 @@
   // 2026-10-26: 空に戻した。#529 で載せた GHSA-vfj7-8cjw-p6xm（braces）は、GitHub が 2026-10-23 に
   // advisory 自体を取り下げた（`gh api /advisories/GHSA-vfj7-8cjw-p6xm` → withdrawn_at 2026-10-23T12:53:02Z）。
   // npm audit も braces を報告しなくなったので、失効日（2027-01-18）を待たずに外す〔2026-10-26 実測〕。
-  "allowlist": [],
+  // 2027-01-01: domutils の2件を載せた（#529）。理由と失効日は2件で同じ。下のエントリが失効したら、空に戻せるかを先に測る。
+  "allowlist": [
+    // (1) GHSA-42h4-gpjh-8xhf — domutils <= 4.0.2: `removeSubsets()` が、深い入れ子や幅の広い文書で
+    //     CPU を使い切る DoS（high・2026-12-22 公開）。修正版は 4.1.0。
+    //     🔴 **ここでは上げられない**: 経路は `postcss-html 2.0.0 > htmlparser2 9.1.0 > domutils 3.2.2`。
+    //     htmlparser2 9 系は domutils `^3.x` を要求し、3 系に修正版は無い。postcss-html は最新の 2.0.1 も
+    //     htmlparser2 `^9.1.0` のまま〔2027-01-01 `npm view` 実測〕。
+    // (2) 当てはまらない理由〔2027-01-01 実測・`grep`〕:
+    //     🔴 postcss-html は nene2-standards の **runtime dependencies** なので、**この依存は艦の install 経路に乗る**。
+    //     ただし postcss-html が htmlparser2 から使うのは、ストリーム型の `Parser` と `Tokenizer` だけ
+    //     （`lib/html/extract-styles.js` の `new htmlparser.Parser(`・`lib/html/jsx-like-tokenizer.js`）。
+    //     DOM を組み立てる `parseDocument` / `parseDOM` / `DomHandler` / `DomUtils` は1箇所も呼んでいない。
+    //     htmlparser2 自身が domutils を呼ぶのは `parseFeed`（`getFeed`）だけで、postcss-html はそれも呼ばない。
+    //     ⇒ `removeSubsets()` に到達する経路が無い。入力も、艦のリポにある HTML ファイルだけ（`init --scan`）。
+    //     GHSA-67qx-9g9r-35qr（`getFeed()` が入れ子の feed 項目で media オブジェクトを増やす・high・同日公開）も同じ。
+    //     `getFeed` を呼ぶのは htmlparser2 の `parseFeed` だけで、postcss-html の `lib` に `parseFeed` / `getFeed` は 0 件。
+    // (3) 失効日: 2027-04-01（3か月）
+    // (4) 不要になる条件: postcss-html が htmlparser2 11 以降（domutils `^4`・4.1.0 が入る）へ上がること。
+    //     または standards が postcss-html を使わなくなること。
+    //     ⚠️ 同じ domutils の moderate 4件（GHSA-qx47-vpjg-465w・GHSA-f3vc-4w2g-4762・GHSA-5pwf-qwq7-cwxj・
+    //     GHSA-pvqx-4ghw-x6gp）は、このゲートの閾値（high 以上）に掛からないので載せていない。
+    //     どれも DOM を組み立てたあとに呼ぶ関数で、到達しない理由は上と同じ。
+    {
+      "GHSA-42h4-gpjh-8xhf": {
+        "active": true,
+        "notes": "domutils: htmlparser2 9 系が 3.x を要求し修正版を入れられない・postcss-html は DOM を組み立てず到達しない（#529）",
+        "expiry": "2027-04-01",
+      },
+    },
+    {
+      "GHSA-67qx-9g9r-35qr": {
+        "active": true,
+        "notes": "domutils getFeed: 呼ぶのは htmlparser2 の parseFeed だけで postcss-html は呼ばない（#529）",
+        "expiry": "2027-04-01",
+      },
+    },
+  ],
 }
