@@ -685,6 +685,83 @@ lookup 側が**各ノードで残りを最長から順に1つのキーとして�
 ⇒ **番号は、それを指している文書の側にも属している。** 追加が `./package.json` の1本だけであり、
 **既存の import 経路を1つも変えない**ことから patch を採る。
 
+### `@hideyukimori/nene2-standards` 2.5.0（**minor — ESLint 10 対応**・#548）
+
+**載せ替える前に読むもの: この節。** 配布している config・ルール・conformance の 14 キーの定義は **1行も変えていません**
+（`git diff` で `packages/nene2-standards/src` は 0 行）。変わるのは依存の下限と、ESLint 10 で使うときの手順です。
+
+| 変わるもの | 2.4.0 | 2.5.0 |
+| --- | --- | --- |
+| `typescript-eslint` の下限 | `^8.35.0` | `^8.56.0`（ESLint 10 を許す最初の版） |
+| `eslint-plugin-import-x` の下限 | `^4.16.1` | `^4.16.2`（同上） |
+| `eslint-plugin-testing-library` の下限 | `^7.6.1` | `^7.16.0`（同上） |
+| `eslint` の peer | `>=9` | `>=9`（不変。ESLint 9 のままでも使えます） |
+| `eslint-plugin-jsx-a11y` | `^6.10.2` | `^6.10.2`（不変・🔴 **期限つきの例外**・下記） |
+
+🟢 **ESLint 9 の艦**: 上げても挙動は変わりません。lockfile が古い版を抱えている艦は、上の3本が下限まで上がります。
+
+#### ESLint 10 へ上げる手順
+
+```bash
+npm i -D eslint@^10 @hideyukimori/nene2-standards@^2.5.0
+```
+
+`package.json` に次の `overrides` を足します（**これが無いと install のたびに警告が1行出ます**）。
+
+```json
+{
+  "overrides": {
+    "eslint-plugin-jsx-a11y": {
+      "eslint": "$eslint"
+    }
+  }
+}
+```
+
+`npm ls eslint` に `invalid` が出なければ終わりです。
+
+🟢 **前例**: nene-payout（ESLint `^10.8.0`）と nene-concierge（`^10.7.0`）が、この `overrides` を `main` で使っています〔`origin/main` 実測・2027-01-01〕。
+
+🔴 **自艦で踏んだ2点**（このリポを ESLint 10 にしたときの実測）:
+
+1. **`eslint` と `@eslint/js` を同時に上げると `npm install` が `ERESOLVE` で落ちます。**
+   `eslint` を先に上げ、次に `@eslint/js` を上げると通ります（`@eslint/js` 10 は `eslint ^10` を peer に持つため）。
+2. **ESLint 10 は設定ファイルを「lint するファイルの場所」から探します**（9 までは実行した場所から）。
+   リポの中に別の `eslint.config.js` があると、その配下のファイルにはそちらが使われます。
+   このリポでは、わざと読み込めない config を持つフィクスチャ2つで `eslint .` が落ちたので、ルートの `ignores` に足しました。
+
+⚠️ ESLint 10 は Node `^20.19.0 || ^22.13.0 || >=24` を要求します。
+
+#### 🔴 `eslint-plugin-jsx-a11y` — 期限つきの例外（期限 2027-03-31・#549）
+
+`eslint-plugin-jsx-a11y` は 6.10.2（2024-10-26）が最新で、peer が `^3 … ^9` のままです。
+ESLint 10 対応の上流 PR（#1081）は open です〔2027-01-01 実測〕。**対応版が出ていないので、上げられません。**
+
+**ESLint 10 の上では動きます**〔2027-01-01 自艦実測〕:
+
+| 測ったもの | 結果 |
+| --- | --- |
+| 配布 config の試験（`composed-config.probes` ほか）を ESLint 10.17.0 で実行 | 🟢 全通過（`jsx-a11y/alt-text` の発火を含む） |
+| strict をフリート 17 艦のフロント（作業木の `src/**/*.tsx`・1,309 ファイル）に当てる | ESLint 9.39.5 と 10.17.0 で **92 件が完全一致**（7 ルールが発火・fatal 0） |
+| 探針ファイル（8 要素） | ESLint 10.17.0 で 10 ルールが発火 |
+
+| | |
+| --- | --- |
+| **許す警告** | `overrides` を書く前に出る `npm warn ERESOLVE overriding peer dependency` の1行。原因が `eslint-plugin-jsx-a11y` の peer である場合に限ります（`npm ls eslint` の `invalid` がこの1本だけ） |
+| **許さないもの** | 他のプラグインの peer の不一致。`tests/eslint-peer-range.test.ts` が落とします |
+| **勧めない回避** | `.npmrc` の `legacy-peer-deps=true`。peer の検査を全部止めるので、別の不一致が見えなくなります |
+| **期限** | **2027-03-31** |
+| **期限の前に上流が出したら** | 下限を上げ、`overrides` の案内を外します。上のテストが「例外が消えた」で落ちるので気づけます |
+| **期限までに出なかったら** | fork の `eslint-plugin-jsx-a11y-x`（eslint-community・peer `^9 \|\| ^10`）への差し替えを決めます |
+
+**いま差し替えない理由**: fork のルール ID は `jsx-a11y-x/…` で、艦の `eslint-disable` と上書きが合わなくなります。
+`jsx-a11y` の名前で登録し直すと、本家を自前で依存に持つ艦（`origin/main` 実測で 8 艦）で
+`Cannot redefine plugin "jsx-a11y"` になります（#189 の摩擦2）。**どちらも破壊的変更**です。
+検出の結果そのものは、上の 1,309 ファイルで本家と fork が完全に一致しました。材料は #549 にまとめてあります。
+
+⚠️ **測っていないもの**: 利用側の艦を ESLint 10 へ上げたときの lint の結果（ESLint 10 自体の推奨ルールの増減を含む）。
+このリポのルート（`@eslint/js` の recommended ＋ `typescript-eslint` の recommended）は新しい指摘 0 件でした。
+
 ### `@hideyukimori/nene2-standards` 2.4.0（**minor — fix**・#164 タスク2）
 
 **載せ替える前に読むもの: この節。** 変わるのは **測定経路が HTML 埋め込み `<style>` を読むようになる**こと。

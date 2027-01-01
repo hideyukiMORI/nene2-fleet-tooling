@@ -56,6 +56,7 @@ ESLint flat config は同一ルールの再指定が**後勝ちで全置換**に
 
 ## 変更履歴
 
+- **2.5.0** — ESLint 10 で使えるようにした（#548）。`typescript-eslint` / `eslint-plugin-import-x` / `eslint-plugin-testing-library` の下限を ESLint 10 を許す最初の版へ。config・ルール・conformance のキーは不変。`eslint-plugin-jsx-a11y` 6.10.2 は peer が ESLint 10 を許していないので、ESLint 10 の利用側は `overrides` でその peer を読み替える（期限つきの例外・2027-03-31・#549）。手順は `docs/publish.md` の 2.5.0 の節。
 - **1.0.1** — known-utility の `entryPoint` 既定を W0.starter 前提 `'src/index.css'` から FSD 正準 `'src/shared/ui/theme/index.css'` へ是正し、per-repo 上書き `stylingWith({ entryPoint })` seam＋entry 不在 fail-loud を追加（fleet-tooling#21・payout#161: shipped 218 偽陽性 → 実 entry で 49 真陽性）。
 - **1.0.0** — 初回公開。
 

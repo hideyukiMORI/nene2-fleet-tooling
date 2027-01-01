@@ -8,7 +8,19 @@ export default tseslint.config(
   // .claude/worktrees は agent の作業ツリー（このリポの checkout が丸ごと入る）。
   // flat config は dot ディレクトリを既定で除外しないため、明示しないと自分自身を
   // 二重に lint し、しかも files: ['scripts/**'] 等の相対パターンが当たらず誤検知する。
-  { ignores: ['**/dist/**', '**/node_modules/**', '**/*.d.ts', '.claude/worktrees/**'] },
+  {
+    ignores: [
+      '**/dist/**',
+      '**/node_modules/**',
+      '**/*.d.ts',
+      '.claude/worktrees/**',
+      // ESLint 10 は設定ファイルを「lint するファイルの場所」から探す（9 までは cwd から）。
+      // この2つは nene2-check の陽性対照で、**わざと読み込めない eslint.config.js** を持つ。
+      // 除外しないと、配下のファイルを lint する時点でその config を読んで `eslint .` ごと落ちる（#548）。
+      'packages/nene2-standards/tests/fixtures/gate-crash-app/**',
+      'packages/nene2-standards/tests/fixtures/gate-uninstalled-app/**',
+    ],
+  },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
