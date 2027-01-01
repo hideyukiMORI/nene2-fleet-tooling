@@ -66,6 +66,92 @@ nene2-ui         0.1.0 … 0.20.0 → 0.21.0（本節・publish 済み。#483 �
 > #84/#85 束（standards 1.2.0＋tokens 1.1.0）は **2026-07-18 publish 済み**（npm view 実測で latest 一致）。
 > 監査根拠: 未 publish 範囲は git tag / npm view の実測突き合わせ。数字・挙動は全て実測かテスト現物で裏取りし、未実装は未実装と明記する。
 
+### `fleet-baseline.json`: `nene2-ui` の floor `^0.14.0` → `^0.21.1`（#545）
+
+**npm の版は動きません。** `fleet-baseline.json` は npm のどのパッケージにも入っておらず
+（ルートは `private`・各パッケージの `files` に無い）、利用側は **`main` の commit** で参照します。
+この変更の「公開」は `main` へのマージです。
+
+#### なぜ上げたか
+
+0.x の caret は minor を固定するので `^0.14.0` ≡ `>=0.14.0 <0.15.0`。**公開済みの 0.21.1 を使うと基準から外れていました。**
+
+#### 消費側の判定規則（#544）
+
+**lockfile が解決した版が、baseline の caret range を満たすか**で判定します。「最低版以上なら可」ではありません
+（そう読むと 0.x の BREAKING を跨いだ版まで基準内になります）。期待結果は `docs/fleet-baseline.test.ts` が固定しています。
+
+| 解決した版 | `^0.14.0`（旧） | `^0.21.1`（新） |
+| --- | --- | --- |
+| 0.13.x 以下 | 外 | 外 |
+| 0.14.x | **内** | 🔴 **外** |
+| 0.15.0 〜 0.21.0 | 外 | 外 |
+| 0.21.1 以上の 0.21.x | 外 | **内** |
+| 0.22.0 以上 | 外 | 外 |
+
+⚠️ **この規則を艦に当てる器はまだありません**（`api.fleet-baseline` は未実装で unknown を返します・#271）。
+🟢 **新規導入に勧める公開版は 0.21.1**〔`npm view @hideyukimori/nene2-ui dist-tags` 実測・2027-01-01・
+`dist.shasum b7fd87c495145d94a4714bdcd081288f3be8164f`〕。
+
+#### 上げる手順
+
+```bash
+npm i @hideyukimori/nene2-ui@^0.21.1
+npm ls @hideyukimori/nene2-ui     # 実インストール版が 0.21.1 以上の 0.21.x か
+```
+
+その後、**いま居る版から 0.21.1 までの間にある節を、下の表の順に読んでください**（各節はこの文書の版ごとの節）。
+
+| いま居る版 | 読む節（🔴 = 手を入れないと壊れる／描画が変わる） |
+| --- | --- |
+| 0.14.x | 0.15.0（不変）→ 0.16.0〜0.18.1（任意 prop とスロットの追加。修正が2件: 0.16.1・0.17.1）→ 🔴 **0.19.0** → 0.19.1 → 🔴 **0.20.0** → 🔴 **0.21.0** → 🔴 **0.21.1** |
+| 0.19.x | 🔴 **0.20.0** → 🔴 **0.21.0** → 🔴 **0.21.1** |
+| 0.20.x | 🔴 **0.21.0** → 🔴 **0.21.1** |
+| 0.21.0 | 🔴 **0.21.1** |
+
+| 版 | 種別 | 何が起きるか | 艦がすること |
+| --- | --- | --- | --- |
+| 0.16.1 | 修正（描画が変わる） | Tailwind preflight の艦で `Modal` の dialog が左上でなく中央に来る | 左上に張り付く前提の回避を入れていれば外す |
+| 0.17.1 | 修正（見た目は不変） | `DataTable collapse="sm"` のセルの accessible name から `::before` のラベルが抜ける | セルの名前を「見出し＋値」で引いているテストがあれば直す |
+| **0.19.0** | 既定の描画が変わる | `Badge` に `gap` 4px・`font-size` 11px・`font-weight` 600 の既定が付く | 以前の見た目を保つなら新設スロット3本を設定する。目視で確かめる |
+| 0.19.1 | 修正（描画が変わる） | `Badge` のラベルが折り返さなくなる | 狭い行のバッジを目視で確かめる |
+| **0.20.0** | 🔴 **BREAKING（型エラー）** | `Button` の `variant` が「形 × 色」の2軸になる。旧 `primary` / `secondary` / `danger` / `ghost` は型エラー | 0.20.0 の節の「移行の写像」で書き換える |
+| **0.20.0** | 🔴 **無言で失敗** | `Button` のスロット名が6本変わる。旧名の再定義は読まれなくなり、エラーは出ない | 自艦のテーマで旧スロット名を `grep` し、0.20.0 の節の表で改名する |
+| **0.21.0** | 描画が変わりうる | `Button` のラベルが折り返さなくなる（#501）。いま折り返しているボタンは横に伸びる | 狭い行にボタンを並べている画面を、いちばん長いロケールで実ブラウザで見る |
+| **0.21.1** | 🔴 **DOM が変わる** | `ToastProvider` の名前付き `region` が2つから1つになり、内側の live region は `role` も名前も持たない | `getAllByRole('region', …)` でトースト領域を引いているテストを直す（下記） |
+
+#### 🔴 0.21.1 で実際に落ちたテスト（nene-deal・実測）
+
+`nene2-ui` を消費する3艦の `origin/main` を取り出し、`npm ci` → 0.21.1 へ上げる前後で
+`type-check` / `lint` / 試験を走らせました〔2027-01-01 自艦実測・Node 24.21.0〕。
+
+| 艦（`origin/main`） | 上げる前の版 | `type-check` | `lint` | 試験（前 → 後） |
+| --- | --- | --- | --- | --- |
+| nene-clear `320a0b9` | 0.21.0 | 🟢 | 🟢 | 92/92 → **92/92** |
+| nene-vault `6923854` | 0.21.0 | 🟢 | 🟢 | 239/241 → **239/241**（落ちる2件は上げる前から同じ・`blob.text is not a function`・キットとは無関係） |
+| nene-deal `1528f33` | 0.20.0 | 🟢 | 🟢 | 104/104 → 🔴 **100/104** |
+
+deal で落ちた4件は全部 `src/shared/ui/toast/use-toast.test.tsx` で、原因は 0.21.1 の #532 です。
+`getAllByRole('region', { name })` の中から `aria-live` で選ぶ書き方は、内側の live region が
+`role="region"` を持たなくなったので何も見つけません。
+
+```diff
+-    .getAllByRole('region', { name: 'Notifications' })
+-    .find((r) => r.getAttribute('aria-live') === live)
+-  if (found === undefined) throw new Error(`no ${live} live region`)
++    .getByRole('region', { name: 'Notifications' })
++    // eslint-disable-next-line testing-library/no-node-access -- nene2-ui 0.21.1 (#532): the inner live regions have no role or name, so `aria-live` is the only handle
++    .querySelector<HTMLElement>(`[aria-live="${live}"]`)
++  if (found === null) throw new Error(`no ${live} live region`)
+```
+
+この直しを当てた deal は `lint` 🟢・`type-check` 🟢・試験 **104/104**〔同日実測〕。
+
+⚠️ **抑止コメントが要ります。** 配布している lint（`testing-library/no-node-access`）は `querySelector` を禁じますが、
+内側の live region を Testing Library の問い合わせで引く手がありません。キット側で引ける手を用意するかは #546。
+
+⚠️ **測っていないもの**: 3艦の E2E・本番ビルド・実ブラウザでの見た目。`nene2-ui` を宣言していない艦。
+
 ### `@hideyukimori/nene2-ui` 0.21.1（**patch — fix 2**・#532 / #533）
 
 **BREAKING はありません。** `^0.21.0` の艦は `npm update @hideyukimori/nene2-ui` で入ります。

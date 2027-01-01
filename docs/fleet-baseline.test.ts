@@ -58,6 +58,58 @@ describe('fleet-baseline.json', () => {
     // 0.x caret ゆえ ^0.3.0 = >=0.3.0 <0.4.0。#57 順序規範（publish→座席充填）どおり実在確認後に追随。
     expect(baseline.packages['@hideyukimori/nene2-i18n']).toBe('^0.3.0');
   });
+
+  it('nene2-ui ^0.21.1（#545 — ^0.14.0 は公開済みの 0.21.1 を除外していた）', () => {
+    // npm 実測〔2027-01-01〕: latest=0.21.1・dist.shasum b7fd87c495145d94a4714bdcd081288f3be8164f。
+    // 0.x caret ゆえ ^0.21.1 = >=0.21.1 <0.22.0。0.14.x からの移行は docs/publish.md の #545 の節。
+    expect(baseline.packages['@hideyukimori/nene2-ui']).toBe('^0.21.1');
+  });
+});
+
+/**
+ * 消費側の判定規則（#544）。
+ *
+ * 🔴 baseline の値は「最低版」ではなく **caret range** で、消費側は
+ * 「lockfile が解決した版が、その range を満たすか」で判定する。
+ * `#330` / `#350` / `#374` が floor を上げてきた理由（0.x の caret は新しい minor を除外する）は
+ * この読みでしか成り立たない。「最低版以上なら可」と読むと、0.x の BREAKING を跨いだ版まで
+ * 基準内になってしまう（nene2-ui は 0.20.0 で Button の variant が変わった）。
+ *
+ * ⚠️ これは規則を固定するテストで、艦を検査する器ではない（器が無いことは #271）。
+ * 依存を増やさないので caret は手で解く。schema が値を `^x.y.z` に固定しているので、この3分岐で足りる。
+ */
+describe('消費側の判定規則 — 解決した版が caret range を満たすか（#544）', () => {
+  const parse = (v: string) => v.split('.').map(Number) as [number, number, number];
+  const lt = (a: [number, number, number], b: [number, number, number]) =>
+    a[0] !== b[0] ? a[0] < b[0] : a[1] !== b[1] ? a[1] < b[1] : a[2] < b[2];
+
+  /** `^x.y.z` の上限（含まない）。最初の非ゼロの桁を1つ上げる。 */
+  const upper = ([x, y, z]: [number, number, number]): [number, number, number] =>
+    x > 0 ? [x + 1, 0, 0] : y > 0 ? [0, y + 1, 0] : [0, 0, z + 1];
+
+  const satisfies = (version: string, range: string) => {
+    const floor = parse(range.replace(/^\^/, ''));
+    const v = parse(version);
+    return !lt(v, floor) && lt(v, upper(floor));
+  };
+
+  it.each([
+    // range, 解決した版, 基準内か
+    ['^0.14.0', '0.13.9', false], // floor 未満
+    ['^0.14.0', '0.14.0', true],
+    ['^0.14.0', '0.14.7', true], // 0.14.x
+    ['^0.14.0', '0.15.0', false], // 🔴 0.x は minor を跨がない
+    ['^0.14.0', '0.21.1', false], // 🔴 旧 floor は公開済みの最新を除外していた（#545）
+    ['^0.21.1', '0.21.0', false],
+    ['^0.21.1', '0.21.1', true],
+    ['^0.21.1', '0.21.9', true],
+    ['^0.21.1', '0.22.0', false],
+    ['^2.1.1', '2.4.0', true], // 1.x 以降は minor を許す（standards の据え置きが成り立つ理由）
+    ['^2.1.1', '3.0.0', false],
+    ['^0.0.3', '0.0.4', false], // 0.0.x は patch も固定
+  ] as const)('%s に対して %s → %s', (range, version, expected) => {
+    expect(satisfies(version, range)).toBe(expected);
+  });
 });
 
 /**
